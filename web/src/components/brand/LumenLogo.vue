@@ -15,7 +15,8 @@ withDefaults(defineProps<{ size?: number; withWordmark?: boolean }>(), {
       :aria-label="withWordmark ? undefined : 'Lumen'"
       :role="withWordmark ? undefined : 'img'"
     >
-      <rect width="48" height="48" rx="12" fill="#1C1917" />
+      <!-- Lighter tile in dark mode so the symbol doesn't dissolve into the sidebar. -->
+      <rect width="48" height="48" rx="12" class="fill-[#1C1917] dark:fill-[#292524]" />
       <path
         d="M16 12v19a5 5 0 0 0 5 5h13"
         fill="none"
