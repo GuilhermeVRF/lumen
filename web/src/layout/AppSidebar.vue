@@ -5,6 +5,7 @@ import { useLocalStorage } from '@vueuse/core'
 import LumenLogo from '@/components/brand/LumenLogo.vue'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MAIN_NAV, SETTINGS_NAV } from '@/layout/navigation'
+import UserMenu from '@/layout/UserMenu.vue'
 
 const collapsed = useLocalStorage('lumen-sidebar-collapsed', false)
 
@@ -82,6 +83,7 @@ function linkClass(isActive: boolean): string[] {
         <PanelLeftClose v-else class="size-[18px] shrink-0" aria-hidden="true" />
         <span v-if="!collapsed">Recolher</span>
       </button>
+      <UserMenu :collapsed="collapsed" />
     </div>
   </nav>
 </template>

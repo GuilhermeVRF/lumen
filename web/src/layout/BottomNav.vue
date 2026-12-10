@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Ellipsis } from '@lucide/vue'
+import { Ellipsis, LogOut } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useSignOut } from '@/composables/useSignOut'
 import { MAIN_NAV, SETTINGS_NAV } from '@/layout/navigation'
 
 const route = useRoute()
 const moreOpen = ref(false)
+const { signOut } = useSignOut()
 
 const primaryItems = MAIN_NAV.filter((item) => item.mobilePrimary)
 const moreItems = [...MAIN_NAV.filter((item) => !item.mobilePrimary), SETTINGS_NAV]
@@ -71,6 +73,14 @@ function tabClass(isActive: boolean): string[] {
           <component :is="item.icon" class="text-muted-foreground size-5" aria-hidden="true" />
           {{ item.label }}
         </RouterLink>
+        <button
+          type="button"
+          class="hover:bg-muted text-expense-ink flex h-12 items-center gap-3 rounded-[10px] px-3 text-[15px] font-medium"
+          @click="signOut"
+        >
+          <LogOut class="size-5" aria-hidden="true" />
+          Sair
+        </button>
       </div>
     </SheetContent>
   </Sheet>
