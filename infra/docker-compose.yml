@@ -1,0 +1,36 @@
+name: lumen
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lumen
+      POSTGRES_PASSWORD: lumen
+      POSTGRES_DB: lumen
+    ports:
+      - "${LUMEN_DB_PORT:-5433}:5432"
+    volumes:
+      - lumen_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lumen -d lumen"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ../api
+    environment:
+      LUMEN_DATABASE_URL: postgresql+psycopg://lumen:lumen@db:5432/lumen
+      LUMEN_ENVIRONMENT: development
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports:
+      - "${LUMEN_API_PORT:-8000}:8000"
+    volumes:
+      - ../api/app:/app/app
+      - ../api/alembic:/app/alembic
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  lumen_pg:
