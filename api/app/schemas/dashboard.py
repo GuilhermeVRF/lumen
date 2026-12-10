@@ -1,0 +1,61 @@
+import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel
+
+
+class PeriodOut(BaseModel):
+    """An inclusive date range."""
+
+    start: datetime.date
+    end: datetime.date
+
+
+class Totals(BaseModel):
+    """Money in and out over a period, transfers excluded."""
+
+    income: Decimal
+    expense: Decimal
+
+
+class Comparison(BaseModel):
+    """The current window against the same window of the previous month.
+
+    Variations are ratios (0.076 = +7.6%) and ``None`` when the previous value is zero.
+    """
+
+    current: PeriodOut
+    previous: PeriodOut
+    previous_totals: Totals
+    income_variation: float | None
+    expense_variation: float | None
+
+
+class CategorySpending(BaseModel):
+    """Expenses of one category in the month (``category_id`` is ``None`` for uncategorized)."""
+
+    category_id: int | None
+    name: str
+    color: str
+    amount: Decimal
+
+
+class DailyPoint(BaseModel):
+    """Movements of one day plus the month's running result up to it."""
+
+    date: datetime.date
+    income: Decimal
+    expense: Decimal
+    cumulative_result: Decimal
+
+
+class Dashboard(BaseModel):
+    """Everything the overview screen needs for one month."""
+
+    month: str
+    period: PeriodOut
+    totals: Totals
+    result: Decimal
+    comparison: Comparison
+    spending_by_category: list[CategorySpending]
+    daily: list[DailyPoint]

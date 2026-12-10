@@ -5,10 +5,12 @@ description = "Lumen personal finance API"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14",
+    "argon2-cffi>=23.1",
     "fastapi>=0.115",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
-    "sqlalchemy>=2.0.36",
+    "pyjwt>=2.10",
+    "sqlalchemy>=2.1",
     "uvicorn[standard]>=0.32",
 ]
 
@@ -30,14 +32,18 @@ packages = ["app"]
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "D"]
-ignore = ["D100", "D104", "D203", "D213"]
+ignore = ["D100", "D104", "D107", "D203", "D213"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D"]
 "alembic/**" = ["D"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
