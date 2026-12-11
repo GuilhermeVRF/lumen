@@ -9,6 +9,7 @@ from app.routers import (
     health,
     planning,
     pluggy,
+    reports,
     transactions,
     webhooks,
 )
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
         dashboard,
         planning,
         pluggy,
+        reports,
         webhooks,
     ):
         app.include_router(module.router)

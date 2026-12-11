@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Direction, TransactionSource, User
 from tests.conftest import login_as
-from tests.factories import add_transaction, category_named
+from tests.factories import add_account, add_transaction, category_named
 
 
 def test_should_create_manual_transaction(
@@ -220,3 +220,62 @@ def test_should_isolate_transactions_between_users(
 
     assert listed == []
     assert patch.status_code == delete.status_code == 404
+
+
+def test_should_summarize_filtered_transactions(
+    logged_client: TestClient,
+    session: Session,
+    user: User,
+) -> None:
+    add_transaction(session, user, on=date(2026, 12, 6), amount="54.90", description="iFood")
+    add_transaction(
+        session,
+        user,
+        on=date(2026, 12, 5),
+        amount="8500",
+        direction=Direction.IN,
+        description="Salário",
+    )
+    add_transaction(
+        session,
+        user,
+        on=date(2026, 12, 5),
+        amount="1980.12",
+        description="Pagamento de fatura",
+        is_transfer=True,
+    )
+    session.commit()
+
+    summary = logged_client.get("/api/transactions/summary", params={"month": "2026-12"}).json()
+    only_out = logged_client.get(
+        "/api/transactions/summary",
+        params={"month": "2026-12", "direction": "out"},
+    ).json()
+
+    assert summary == {"count": 3, "income": "8500.00", "expense": "54.90", "outside_totals": 1}
+    assert only_out["count"] == 2
+
+
+def test_should_filter_by_account_and_search_merchant(
+    logged_client: TestClient,
+    session: Session,
+    user: User,
+) -> None:
+    nubank = add_account(session, user, "nubank")
+    add_transaction(
+        session,
+        user,
+        on=date(2026, 12, 6),
+        amount="54.90",
+        description="IFD*XPTO",
+        merchant="iFood",
+        account=nubank,
+    )
+    add_transaction(session, user, on=date(2026, 12, 6), amount="10", description="Outra")
+    session.commit()
+
+    by_account = logged_client.get("/api/transactions", params={"account_id": nubank.id}).json()
+    by_merchant = logged_client.get("/api/transactions", params={"q": "ifood"}).json()
+
+    assert [item["description"] for item in by_account["items"]] == ["IFD*XPTO"]
+    assert [item["description"] for item in by_merchant["items"]] == ["IFD*XPTO"]

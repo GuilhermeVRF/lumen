@@ -65,6 +65,15 @@ class TransactionPage(BaseModel):
     next_cursor: str | None
 
 
+class TransactionSummary(BaseModel):
+    """Totals of a filtered list (``income``/``expense`` exclude transfers)."""
+
+    count: int
+    income: Decimal
+    expense: Decimal
+    outside_totals: int
+
+
 class TransactionCreate(BaseModel):
     """A manual entry."""
 

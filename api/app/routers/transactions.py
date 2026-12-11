@@ -1,9 +1,10 @@
 import base64
+from dataclasses import dataclass
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import Select, and_, or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import Select, and_, func, or_, select
 
 from app.deps import CurrentUser, DbSession
 from app.models import (
@@ -19,6 +20,7 @@ from app.schemas.transaction import (
     TransactionCreate,
     TransactionOut,
     TransactionPage,
+    TransactionSummary,
     TransactionUpdate,
     TransferFilter,
 )
@@ -28,32 +30,47 @@ from app.services.periods import month_period, parse_month
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 
 
-@router.get("", response_model=TransactionPage)
-def list_transactions(
-    user: CurrentUser,
-    session: DbSession,
+@dataclass(frozen=True)
+class TransactionFilters:
+    """Filters shared by the list and its summary."""
+
+    month: str | None
+    direction: Direction | None
+    category_id: int | None
+    uncategorized: bool
+    account_id: int | None
+    q: str | None
+    transfers: TransferFilter
+
+
+def transaction_filters(
     month: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$")] = None,
     direction: Direction | None = None,
     category_id: int | None = None,
     uncategorized: bool = False,
+    account_id: int | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     transfers: TransferFilter = TransferFilter.INCLUDE,
+) -> TransactionFilters:
+    """FastAPI dependency reading the filter query parameters."""
+    return TransactionFilters(
+        month, direction, category_id, uncategorized, account_id, q, transfers
+    )
+
+
+Filters = Annotated[TransactionFilters, Depends(transaction_filters)]
+
+
+@router.get("", response_model=TransactionPage)
+def list_transactions(
+    user: CurrentUser,
+    session: DbSession,
+    filters: Filters,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> TransactionPage:
     """List transactions newest first, with filters and cursor pagination."""
-    query = select(Transaction).where(Transaction.user_id == user.id)
-    if month:
-        query = _filter_month(query, month)
-    if direction:
-        query = query.where(Transaction.direction == direction)
-    if category_id is not None:
-        query = query.where(Transaction.category_id == category_id)
-    if uncategorized:
-        query = query.where(Transaction.category_id.is_(None))
-    if q:
-        query = query.where(Transaction.description.ilike(f"%{_escape_like(q)}%", escape="\\"))
-    query = _filter_transfers(query, transfers)
+    query = _filtered(select(Transaction), user.id, filters)
     if cursor:
         query = _after_cursor(query, cursor)
 
@@ -67,6 +84,31 @@ def list_transactions(
     return TransactionPage(
         items=[TransactionOut.model_validate(row) for row in page],
         next_cursor=_encode_cursor(page[-1]) if has_more else None,
+    )
+
+
+@router.get("/summary", response_model=TransactionSummary)
+def summarize_transactions(
+    user: CurrentUser,
+    session: DbSession,
+    filters: Filters,
+) -> TransactionSummary:
+    """Count and totals of the filtered transactions (transfers stay out of the totals)."""
+    counted = Transaction.is_transfer.is_(False)
+    income = func.sum(Transaction.amount).filter(counted, Transaction.direction == Direction.IN)
+    expense = func.sum(Transaction.amount).filter(counted, Transaction.direction == Direction.OUT)
+    outside = func.count().filter(Transaction.is_transfer.is_(True))
+    query = _filtered(
+        select(func.count(), func.coalesce(income, 0), func.coalesce(expense, 0), outside),
+        user.id,
+        filters,
+    )
+    count, income_total, expense_total, outside_count = session.execute(query).one()
+    return TransactionSummary(
+        count=count,
+        income=income_total,
+        expense=expense_total,
+        outside_totals=outside_count,
     )
 
 
@@ -140,7 +182,32 @@ def delete_transaction(transaction_id: int, user: CurrentUser, session: DbSessio
     session.commit()
 
 
-def _filter_month(query: Select[Transaction], month: str) -> Select[Transaction]:
+def _filtered[*Ts](
+    query: Select[*Ts],
+    user_id: int,
+    filters: TransactionFilters,
+) -> Select[*Ts]:
+    query = query.where(Transaction.user_id == user_id)
+    if filters.month:
+        query = _filter_month(query, filters.month)
+    if filters.direction:
+        query = query.where(Transaction.direction == filters.direction)
+    if filters.category_id is not None:
+        query = query.where(Transaction.category_id == filters.category_id)
+    if filters.uncategorized:
+        query = query.where(Transaction.category_id.is_(None))
+    if filters.account_id is not None:
+        query = query.where(Transaction.account_id == filters.account_id)
+    if filters.q:
+        pattern = f"%{_escape_like(filters.q)}%"
+        query = query.where(
+            Transaction.description.ilike(pattern, escape="\\")
+            | Transaction.merchant_name.ilike(pattern, escape="\\")
+        )
+    return _filter_transfers(query, filters.transfers)
+
+
+def _filter_month[*Ts](query: Select[*Ts], month: str) -> Select[*Ts]:
     try:
         period = month_period(parse_month(month))
     except ValueError as error:
@@ -152,10 +219,7 @@ def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _filter_transfers(
-    query: Select[Transaction],
-    transfers: TransferFilter,
-) -> Select[Transaction]:
+def _filter_transfers[*Ts](query: Select[*Ts], transfers: TransferFilter) -> Select[*Ts]:
     if transfers == TransferFilter.EXCLUDE:
         return query.where(Transaction.is_transfer.is_(False))
     if transfers == TransferFilter.ONLY:
