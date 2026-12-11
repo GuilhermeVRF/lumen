@@ -7,6 +7,11 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   currency: 'BRL',
 })
 
+const compactFormatter = new Intl.NumberFormat('pt-BR', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+
 const percentFormatter = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -79,4 +84,19 @@ export function formatDateTime(value: string, withTime = true): string {
   }
   const text = dateTimeFormatter.format(new Date(value))
   return withTime ? text : text.split(',')[0]!
+}
+
+/** "+5,4 mil" / "−3 mil" / "0" for chart axes. */
+export function formatCompact(value: number): string {
+  if (value === 0) return '0'
+  const sign = value > 0 ? '+' : MINUS_SIGN
+  return `${sign}${compactFormatter.format(Math.abs(value))}`
+}
+
+/** "1.234,56", "1234.56" or "18,5" → 1234.56 / 18.5; ``null`` when not a number. */
+export function parseAmount(text: string): number | null {
+  const cleaned = text.replace(/[R$\s]/g, '')
+  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned
+  const value = Number(normalized)
+  return normalized !== '' && Number.isFinite(value) ? value : null
 }

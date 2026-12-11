@@ -8,7 +8,10 @@ defineProps<{ label: string }>()
     <span class="font-heading text-[28px] leading-tight font-semibold tracking-[-0.02em]">
       <slot />
     </span>
-    <span v-if="$slots.hint" class="text-subtle flex items-center gap-1.5 text-[13px]">
+    <span
+      v-if="$slots.hint"
+      class="text-subtle flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px]"
+    >
       <slot name="hint" />
     </span>
   </div>

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  formatCompact,
   formatCurrency,
   formatDateTime,
   formatMonth,
   formatShortDate,
   formatSignedCurrency,
   formatVariation,
+  parseAmount,
 } from './format'
 
 const NBSP = ' '
@@ -63,5 +65,28 @@ describe('formatDateTime', () => {
 
   it('keeps plain dates on their calendar day', () => {
     expect(formatDateTime('2026-12-12')).toBe('12/12/2026')
+  })
+})
+
+describe('formatCompact', () => {
+  it.each([
+    [5423.88, `+5,4${NBSP}mil`],
+    [-3000, `\u22123${NBSP}mil`],
+    [0, '0'],
+    [850, '+850'],
+  ])('formats %s as %s', (value, expected) => {
+    expect(formatCompact(value)).toBe(expected)
+  })
+})
+
+describe('parseAmount', () => {
+  it.each([
+    ['1.234,56', 1234.56],
+    ['R$ 18,50', 18.5],
+    ['1234.56', 1234.56],
+    ['', null],
+    ['abc', null],
+  ])('parses %j as %s', (text, expected) => {
+    expect(parseAmount(text)).toBe(expected)
   })
 })
