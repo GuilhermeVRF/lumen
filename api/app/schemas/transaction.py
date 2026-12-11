@@ -5,7 +5,13 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.models import AccountType, Direction, TransactionSource, TransactionStatus
+from app.models import (
+    AccountType,
+    CategorySource,
+    Direction,
+    TransactionSource,
+    TransactionStatus,
+)
 from app.schemas.category import CategoryOut
 
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
@@ -44,9 +50,11 @@ class TransactionOut(BaseModel):
     status: TransactionStatus
     source: TransactionSource
     category: CategoryOut | None
+    category_source: CategorySource | None
     account: AccountSummary | None
     merchant_name: str | None
     is_transfer: bool
+    transfer_locked: bool
     notes: str | None
 
 

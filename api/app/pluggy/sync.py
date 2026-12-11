@@ -5,18 +5,20 @@ import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Account, PluggyItem, Transaction, TransactionSource, User
-from app.pluggy.client import PluggyClient
+from app.models import Account, PluggyCategory, PluggyItem, Transaction, TransactionSource, User
+from app.pluggy.client import PluggyClient, PluggyError
 from app.pluggy.normalize import (
     NormalizedTransaction,
     normalize_account,
     normalize_transaction,
 )
 from app.pluggy.schemas import PluggyItemData, PluggyTransactionData
+from app.services.categorization import Categorizer
+from app.services.transfers import match_internal_transfers
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +27,8 @@ logger = logging.getLogger(__name__)
 RECENT_WINDOW_DAYS = 30
 # Overlap when re-reading by creation time, so a clock difference never skips rows.
 CREATED_AT_OVERLAP = datetime.timedelta(days=1)
+# Pluggy's category tree rarely changes; refresh it at most this often.
+CATEGORY_TREE_MAX_AGE = datetime.timedelta(days=30)
 
 
 class ItemOwnedByAnotherUserError(Exception):
@@ -90,6 +94,7 @@ def sync_item(
     started_at = datetime.datetime.now(datetime.UTC)
     result = SyncResult()
     _apply_item_data(item, client.get_item(item.pluggy_item_id))
+    ensure_pluggy_categories(session, client)
 
     for account in _sync_accounts(session, client, item):
         result.accounts += 1
@@ -118,6 +123,8 @@ def sync_item(
 
     item.last_synced_at = started_at
     session.commit()
+    since = datetime.date.min if full else _recent_start()
+    match_internal_transfers(session, item.user_id, since)
     logger.info(
         "Synced item %s: %s accounts, %s created, %s updated, %s deleted",
         item.pluggy_item_id,
@@ -127,6 +134,34 @@ def sync_item(
         result.deleted,
     )
     return result
+
+
+def ensure_pluggy_categories(session: Session, client: PluggyClient) -> None:
+    """Store Pluggy's category tree if missing or older than ``CATEGORY_TREE_MAX_AGE``.
+
+    Failing to fetch it is not fatal: categorization then falls back to the category
+    name carried by each transaction.
+    """
+    oldest = session.scalar(select(func.min(PluggyCategory.fetched_at)))
+    now = datetime.datetime.now(datetime.UTC)
+    if oldest is not None and now - oldest < CATEGORY_TREE_MAX_AGE:
+        return
+    try:
+        categories = client.list_categories()
+    except PluggyError:
+        logger.warning("Could not fetch Pluggy categories; using names on transactions")
+        return
+    for data in categories:
+        session.merge(
+            PluggyCategory(
+                id=data.id,
+                description=data.description,
+                description_translated=data.description_translated,
+                parent_id=data.parent_id,
+                fetched_at=now,
+            )
+        )
+    session.flush()
 
 
 def refresh_item_status(session: Session, client: PluggyClient, item: PluggyItem) -> None:
@@ -146,6 +181,7 @@ def import_created(session: Session, client: PluggyClient, link: str) -> SyncRes
             continue
         _import(session, account, [data], result)
     session.commit()
+    _match_transfers_of(session, accounts)
     return result
 
 
@@ -166,6 +202,7 @@ def apply_updated(
             result,
         )
     session.commit()
+    _match_transfers_of(session, {pluggy_account_id: account})
     return result
 
 
@@ -223,6 +260,7 @@ def _import(
 ) -> set[str]:
     """Upsert transactions into ``account``; returns the Pluggy ids that were seen."""
     timezone = get_settings().timezone
+    categorizer = Categorizer(session, account.user_id)
     seen: set[str] = set()
     for data in transactions:
         seen.add(data.id)
@@ -230,30 +268,35 @@ def _import(
         if normalized is None:
             result.add("skipped")
             continue
-        result.add(_upsert(session, account, normalized))
+        outcome, transaction = _upsert(session, account, normalized)
+        categorizer.apply(transaction)
+        result.add(outcome)
     session.flush()
     return seen
 
 
-def _upsert(session: Session, account: Account, data: NormalizedTransaction) -> str:
+def _upsert(
+    session: Session,
+    account: Account,
+    data: NormalizedTransaction,
+) -> tuple[str, Transaction]:
     """Insert or refresh one row; user annotations (category, notes, transfer) are kept."""
     transaction = session.scalar(
         select(Transaction).where(Transaction.pluggy_transaction_id == data.pluggy_transaction_id)
     )
     if transaction is None:
-        session.add(
-            Transaction(
-                user_id=account.user_id,
-                account_id=account.id,
-                source=TransactionSource.PLUGGY,
-                is_transfer=data.suggested_transfer,
-                **_bank_fields(data),
-            )
+        transaction = Transaction(
+            user_id=account.user_id,
+            account_id=account.id,
+            source=TransactionSource.PLUGGY,
+            is_transfer=data.suggested_transfer,
+            **_bank_fields(data),
         )
-        return "created"
+        session.add(transaction)
+        return "created", transaction
     for name, value in _bank_fields(data).items():
         setattr(transaction, name, value)
-    return "updated"
+    return "updated", transaction
 
 
 def _bank_fields(data: NormalizedTransaction) -> dict[str, object]:
@@ -300,6 +343,16 @@ def _delete_missing(
         delete(Transaction).where(Transaction.id.in_(stale)).returning(Transaction.id)
     ).all()
     return len(removed)
+
+
+def _recent_start() -> datetime.date:
+    today = datetime.datetime.now(datetime.UTC).date()
+    return today - datetime.timedelta(days=RECENT_WINDOW_DAYS)
+
+
+def _match_transfers_of(session: Session, accounts: dict[str, Account | None]) -> None:
+    for user_id in {account.user_id for account in accounts.values() if account is not None}:
+        match_internal_transfers(session, user_id, _recent_start())
 
 
 def _account_for(

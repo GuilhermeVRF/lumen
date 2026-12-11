@@ -32,6 +32,15 @@ class TransactionStatus(StrEnum):
     POSTED = "posted"
 
 
+class CategorySource(StrEnum):
+    """Who chose a transaction's category; only ``USER`` and ``TRANSFER`` are never redone."""
+
+    USER = "user"
+    RULE = "rule"
+    MAPPING = "mapping"
+    TRANSFER = "transfer"
+
+
 class Transaction(TimestampMixin, Base):
     """A single money movement. ``amount`` is always positive; ``direction`` gives the sign."""
 
@@ -55,6 +64,9 @@ class Transaction(TimestampMixin, Base):
     )
     is_transfer: Mapped[bool] = mapped_column(default=False, server_default=false())
     notes: Mapped[str | None] = mapped_column(Text)
+    category_source: Mapped[CategorySource | None] = mapped_column(str_enum(CategorySource))
+    # Set when the user toggles "fora dos totais" by hand: automation stops touching it.
+    transfer_locked: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     account_id: Mapped[int | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="CASCADE"),

@@ -6,7 +6,13 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import Select, and_, or_, select
 
 from app.deps import CurrentUser, DbSession
-from app.models import Direction, Transaction, TransactionSource, TransactionStatus
+from app.models import (
+    CategorySource,
+    Direction,
+    Transaction,
+    TransactionSource,
+    TransactionStatus,
+)
 from app.routers.categories import get_owned_category
 from app.schemas.transaction import (
     ANNOTATION_FIELDS,
@@ -16,6 +22,7 @@ from app.schemas.transaction import (
     TransactionUpdate,
     TransferFilter,
 )
+from app.services.categorization import Categorizer
 from app.services.periods import month_period, parse_month
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
@@ -69,16 +76,20 @@ def create_transaction(
     user: CurrentUser,
     session: DbSession,
 ) -> Transaction:
-    """Create a manual transaction."""
+    """Create a manual transaction; without a category, rules may pick one."""
     if payload.category_id is not None:
         get_owned_category(session, user.id, payload.category_id)
     transaction = Transaction(
         user_id=user.id,
         source=TransactionSource.MANUAL,
         status=TransactionStatus.POSTED,
+        category_source=CategorySource.USER if payload.category_id is not None else None,
+        transfer_locked=payload.is_transfer,
         **payload.model_dump(),
     )
     session.add(transaction)
+    if payload.category_id is None:
+        Categorizer(session, user.id).apply(transaction)
     session.commit()
     session.refresh(transaction)
     return transaction
@@ -106,6 +117,11 @@ def update_transaction(
         if value is None and field not in {"category_id", "notes"}:
             continue
         setattr(transaction, field, value)
+    # Choices made by hand are final: the automation never overwrites them again.
+    if "category_id" in changes:
+        transaction.category_source = CategorySource.USER
+    if changes.get("is_transfer") is not None:
+        transaction.transfer_locked = True
     session.commit()
     session.refresh(transaction)
     return transaction

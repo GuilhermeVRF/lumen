@@ -20,6 +20,15 @@ class PluggyConnector(_PluggyModel):
     primary_color: str | None = None
 
 
+class PluggyCategoryData(_PluggyModel):
+    """One node of ``GET /categories`` (Pluggy's category tree)."""
+
+    id: str
+    description: str
+    description_translated: str | None = None
+    parent_id: str | None = None
+
+
 class PluggyItemError(_PluggyModel):
     """Why the last execution of an item failed."""
 

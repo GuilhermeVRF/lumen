@@ -10,7 +10,12 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.config import get_settings
-from app.pluggy.schemas import PluggyAccountData, PluggyItemData, PluggyTransactionData
+from app.pluggy.schemas import (
+    PluggyAccountData,
+    PluggyCategoryData,
+    PluggyItemData,
+    PluggyTransactionData,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +86,21 @@ class PluggyClient:
         """Every account (checking, savings, credit card) of an item."""
         payload = self._request("GET", "/accounts", params={"itemId": item_id}).json()
         return [PluggyAccountData.model_validate(entry) for entry in payload["results"]]
+
+    def list_categories(self) -> list[PluggyCategoryData]:
+        """Pluggy's whole category tree (paged by ``page``/``totalPages``)."""
+        categories: list[PluggyCategoryData] = []
+        page, total_pages = 1, 1
+        while page <= total_pages:
+            payload = self._request(
+                "GET",
+                "/categories",
+                params={"page": str(page), "pageSize": "500"},
+            ).json()
+            categories += [PluggyCategoryData.model_validate(entry) for entry in payload["results"]]
+            total_pages = int(payload.get("totalPages", 1))
+            page += 1
+        return categories
 
     def iter_transactions(
         self,

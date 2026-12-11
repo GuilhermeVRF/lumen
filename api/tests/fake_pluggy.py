@@ -102,6 +102,40 @@ def transaction(
     }
 
 
+# A slice of Pluggy's category tree (descriptions as in Pluggy's docs).
+CATEGORY_TREE = [
+    {"id": "01000000", "description": "Income", "descriptionTranslated": "Renda"},
+    {
+        "id": "01010000",
+        "description": "Salary",
+        "descriptionTranslated": "Salário",
+        "parentId": "01000000",
+    },
+    {"id": "05000000", "description": "Transfers", "descriptionTranslated": "Transferências"},
+    {
+        "id": "05100000",
+        "description": "Credit card payment",
+        "descriptionTranslated": "Pagamento de cartão de crédito",
+        "parentId": "05000000",
+    },
+    {"id": "07000000", "description": "Groceries", "descriptionTranslated": "Supermercado"},
+    {"id": "17000000", "description": "Housing", "descriptionTranslated": "Moradia"},
+    {
+        "id": "17030000",
+        "description": "Utilities",
+        "descriptionTranslated": "Serviços de utilidade pública",
+        "parentId": "17000000",
+    },
+    {"id": "19000000", "description": "Transportation", "descriptionTranslated": "Transporte"},
+    {
+        "id": "19050000",
+        "description": "Taxi and ride-hailing",
+        "descriptionTranslated": "Táxi e transporte privado urbano",
+        "parentId": "19000000",
+    },
+]
+
+
 @dataclass
 class FakePluggy:
     """State of the fake API; tests mutate it to simulate changes at Pluggy."""
@@ -114,6 +148,8 @@ class FakePluggy:
     deleted_items: list[str] = field(default_factory=list)
     requests: list[httpx.Request] = field(default_factory=list)
     fail_status: int | None = None
+    categories: list[dict[str, Any]] = field(default_factory=lambda: list(CATEGORY_TREE))
+    category_calls: int = 0
 
     def seed_default(self) -> None:
         """One Nubank item with a checking account and a credit card."""
@@ -156,6 +192,7 @@ class FakePluggy:
         )
         router.route(method="GET", path="/accounts").mock(side_effect=self._accounts)
         router.route(method="GET", path="/v2/transactions").mock(side_effect=self._transactions)
+        router.route(method="GET", path="/categories").mock(side_effect=self._categories)
 
     def _auth(self, request: httpx.Request) -> httpx.Response:
         self.auth_calls += 1
@@ -183,6 +220,20 @@ class FakePluggy:
     def _accounts(self, request: httpx.Request) -> httpx.Response:
         item_id = request.url.params["itemId"]
         return httpx.Response(200, json={"results": self.accounts.get(item_id, [])})
+
+    def _categories(self, request: httpx.Request) -> httpx.Response:
+        self.category_calls += 1
+        page_size = 4
+        page = int(request.url.params.get("page", "1"))
+        total_pages = max(1, -(-len(self.categories) // page_size))
+        results = self.categories[(page - 1) * page_size : page * page_size]
+        payload = {
+            "page": page,
+            "total": len(self.categories),
+            "totalPages": total_pages,
+            "results": results,
+        }
+        return httpx.Response(200, json=payload)
 
     def _transactions(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
