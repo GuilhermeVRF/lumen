@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel
 
+from app.models import Direction
+
 
 class PeriodOut(BaseModel):
     """An inclusive date range."""
@@ -57,6 +59,17 @@ class DailyPoint(BaseModel):
     cumulative_result: Decimal
 
 
+class PlannedItem(BaseModel):
+    """A planned bill/income of the month as the overview lists it."""
+
+    entry_id: int
+    name: str
+    date: datetime.date
+    amount: Decimal
+    direction: Direction
+    status: str
+
+
 class Dashboard(BaseModel):
     """Everything the overview screen needs for one month."""
 
@@ -68,3 +81,6 @@ class Dashboard(BaseModel):
     comparison: Comparison
     spending_by_category: list[CategorySpending]
     daily: list[DailyPoint]
+    planned: list[PlannedItem]
+    # Result plus planned income still to arrive minus planned bills still to pay.
+    forecast_result: Decimal

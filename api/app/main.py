@@ -7,6 +7,7 @@ from app.routers import (
     categorization,
     dashboard,
     health,
+    planning,
     pluggy,
     transactions,
     webhooks,
@@ -24,6 +25,7 @@ def create_app() -> FastAPI:
         categorization,
         transactions,
         dashboard,
+        planning,
         pluggy,
         webhooks,
     ):

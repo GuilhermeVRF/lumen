@@ -12,9 +12,11 @@ from app.schemas.dashboard import (
     DailyPoint,
     Dashboard,
     PeriodOut,
+    PlannedItem,
     Totals,
 )
 from app.services.periods import Period, clamp_to_day, month_period, previous_month
+from app.services.planning import PlannedOccurrence, occurrences_in
 
 ZERO = Decimal("0.00")
 UNCATEGORIZED_NAME = "Sem categoria"
@@ -29,15 +31,29 @@ def build_dashboard(session: Session, user_id: int, month_start: date, today: da
     """
     period = month_period(month_start)
     totals = _totals(session, user_id, period)
+    planned = occurrences_in(session, user_id, period, today)
+    result = totals.income - totals.expense
     return Dashboard(
         month=month_start.strftime("%Y-%m"),
         period=PeriodOut(start=period.start, end=period.end),
         balances=_balances(session, user_id),
         totals=totals,
-        result=totals.income - totals.expense,
+        result=result,
         comparison=_comparison(session, user_id, period, today),
         spending_by_category=_spending_by_category(session, user_id, period),
         daily=_daily(session, user_id, _elapsed(period, today)),
+        planned=[
+            PlannedItem(
+                entry_id=item.entry.id,
+                name=item.entry.name,
+                date=item.occurrence.date,
+                amount=item.entry.amount,
+                direction=item.entry.direction,
+                status=item.status.value,
+            )
+            for item in planned
+        ],
+        forecast_result=_forecast(result, planned, period, today),
     )
 
 
@@ -55,6 +71,28 @@ def _balances(session: Session, user_id: int) -> Balances:
         accounts=bank_total,
         credit_cards_open=card_total,
         accounts_count=bank_count + card_count,
+    )
+
+
+def _forecast(
+    result: Decimal,
+    planned: list[PlannedOccurrence],
+    period: Period,
+    today: date,
+) -> Decimal:
+    """Month result after the planned entries that are not settled yet.
+
+    Closed months have nothing left to happen, so their forecast is the result itself.
+    """
+    if period.end < today:
+        return result
+    pending = (item for item in planned if not item.is_settled)
+    return result + sum(
+        (
+            item.entry.amount if item.entry.direction == Direction.IN else -item.entry.amount
+            for item in pending
+        ),
+        ZERO,
     )
 
 
