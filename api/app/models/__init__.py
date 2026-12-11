@@ -8,6 +8,7 @@ from app.models.categorization import (
     RuleOperator,
 )
 from app.models.category import Category, CategoryKind
+from app.models.planning import CategoryBudget, Frequency, PlannedEntry, PlannedPayment
 from app.models.pluggy import Account, AccountType, PluggyItem, WebhookEvent, WebhookEventStatus
 from app.models.transaction import (
     CategorySource,
@@ -22,11 +23,15 @@ __all__ = [
     "Account",
     "AccountType",
     "Category",
+    "CategoryBudget",
     "CategoryKind",
     "CategoryMapping",
     "CategoryRule",
     "CategorySource",
     "Direction",
+    "Frequency",
+    "PlannedEntry",
+    "PlannedPayment",
     "PluggyCategory",
     "PluggyItem",
     "RuleField",
