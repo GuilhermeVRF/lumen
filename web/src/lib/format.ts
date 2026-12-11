@@ -18,6 +18,22 @@ const shortDateFormatter = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'UTC',
 })
 
+const dateTimeFormatter = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
+
+const dateFormatter = new Intl.DateTimeFormat('pt-BR', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
 const monthFormatter = new Intl.DateTimeFormat('pt-BR', {
   month: 'long',
   year: 'numeric',
@@ -51,4 +67,16 @@ export function formatShortDate(isoDate: string): string {
 export function formatMonth(monthKey: string): string {
   const label = monthFormatter.format(new Date(`${monthKey}-01T00:00:00Z`)).replace(' de ', ' ')
   return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/**
+ * "10/12/2026, 09:12" (Brazil time) for timestamps; "12/12/2026" for plain dates
+ * (YYYY-MM-DD, or when ``withTime`` is false).
+ */
+export function formatDateTime(value: string, withTime = true): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return dateFormatter.format(new Date(`${value}T00:00:00Z`))
+  }
+  const text = dateTimeFormatter.format(new Date(value))
+  return withTime ? text : text.split(',')[0]!
 }

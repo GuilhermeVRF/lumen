@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatCurrency,
+  formatDateTime,
   formatMonth,
   formatShortDate,
   formatSignedCurrency,
@@ -48,5 +49,19 @@ describe('dates', () => {
 
   it('formats a month key with a capitalised month name', () => {
     expect(formatMonth('2026-12')).toBe('Dezembro 2026')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('shows timestamps in Brazil time', () => {
+    expect(formatDateTime('2026-12-10T12:12:00Z')).toBe('10/12/2026, 09:12')
+  })
+
+  it('can drop the time of a timestamp', () => {
+    expect(formatDateTime('2026-12-11T01:00:00Z', false)).toBe('10/12/2026')
+  })
+
+  it('keeps plain dates on their calendar day', () => {
+    expect(formatDateTime('2026-12-12')).toBe('12/12/2026')
   })
 })

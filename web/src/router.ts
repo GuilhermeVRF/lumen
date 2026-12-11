@@ -27,7 +27,12 @@ const appRoutes: RouteRecordRaw[] = [
     component: placeholder,
     meta: { title: 'Transações' },
   },
-  { path: 'contas', name: 'accounts', component: placeholder, meta: { title: 'Contas' } },
+  {
+    path: 'contas',
+    name: 'accounts',
+    component: () => import('@/views/AccountsView.vue'),
+    meta: { title: 'Contas' },
+  },
   {
     path: 'planejamento',
     name: 'planning',
