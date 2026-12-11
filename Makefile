@@ -9,7 +9,7 @@ down:
 	$(COMPOSE) down
 
 logs:
-	$(COMPOSE) logs -f api
+	$(COMPOSE) logs -f api worker
 
 migrate:
 	$(COMPOSE) exec api alembic upgrade head

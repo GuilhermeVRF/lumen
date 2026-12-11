@@ -19,6 +19,9 @@ services:
 
   api:
     build: ../api
+    env_file:
+      - path: ../api/.env
+        required: false
     environment:
       LUMEN_DATABASE_URL: postgresql+psycopg://lumen:lumen@db:5432/lumen
       LUMEN_ENVIRONMENT: development
@@ -31,6 +34,22 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  worker:
+    build: ../api
+    env_file:
+      - path: ../api/.env
+        required: false
+    environment:
+      LUMEN_DATABASE_URL: postgresql+psycopg://lumen:lumen@db:5432/lumen
+      LUMEN_ENVIRONMENT: development
+    command: python -m app.worker
+    restart: on-failure
+    volumes:
+      - ../api/app:/app/app
+    depends_on:
+      api:
+        condition: service_started
 
 volumes:
   lumen_pg:

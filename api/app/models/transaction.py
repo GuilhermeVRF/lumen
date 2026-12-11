@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 from app.models._common import TimestampMixin, str_enum
 from app.models.category import Category
+from app.models.pluggy import Account
 
 
 class Direction(StrEnum):
@@ -55,4 +56,15 @@ class Transaction(TimestampMixin, Base):
     is_transfer: Mapped[bool] = mapped_column(default=False, server_default=false())
     notes: Mapped[str | None] = mapped_column(Text)
 
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        index=True,
+    )
+    pluggy_transaction_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    pluggy_category_id: Mapped[str | None] = mapped_column(String(16))
+    pluggy_category: Mapped[str | None] = mapped_column(String(120))
+    merchant_name: Mapped[str | None] = mapped_column(String(160))
+    operation_type: Mapped[str | None] = mapped_column(String(60))
+
     category: Mapped[Category | None] = relationship(lazy="joined")
+    account: Mapped[Account | None] = relationship(lazy="joined")

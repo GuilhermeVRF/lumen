@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.models import Direction, TransactionSource, TransactionStatus
+from app.models import AccountType, Direction, TransactionSource, TransactionStatus
 from app.schemas.category import CategoryOut
 
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
@@ -21,6 +21,16 @@ class TransferFilter(StrEnum):
     ONLY = "only"
 
 
+class AccountSummary(BaseModel):
+    """The account a transaction belongs to (``None`` for manual entries)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    type: AccountType
+
+
 class TransactionOut(BaseModel):
     """A transaction as returned by the API (``amount`` is always positive)."""
 
@@ -34,6 +44,8 @@ class TransactionOut(BaseModel):
     status: TransactionStatus
     source: TransactionSource
     category: CategoryOut | None
+    account: AccountSummary | None
+    merchant_name: str | None
     is_transfer: bool
     notes: str | None
 

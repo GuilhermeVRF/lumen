@@ -18,6 +18,17 @@ class Settings(BaseSettings):
     session_cookie_name: str = "lumen_session"
     session_hours: int = 12
     remembered_session_days: int = 30
+    timezone: str = "America/Sao_Paulo"
+
+    pluggy_base_url: str = "https://api.pluggy.ai"
+    pluggy_client_id: str = ""
+    pluggy_client_secret: str = ""
+    # Value Pluggy sends in the custom header configured on the Dashboard webhook.
+    pluggy_webhook_header_secret: str = ""
+    # Application signing secret (whsec_…) used to verify X-Pluggy-Signature.
+    pluggy_webhook_signing_secret: str = ""
+    # Show the Sandbox connector in the Connect widget (development only).
+    pluggy_include_sandbox: bool = False
 
     @property
     def is_production(self) -> bool:

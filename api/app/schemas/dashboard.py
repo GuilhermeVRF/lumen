@@ -18,6 +18,14 @@ class Totals(BaseModel):
     expense: Decimal
 
 
+class Balances(BaseModel):
+    """Current balances from the connected accounts (zero when nothing is connected)."""
+
+    accounts: Decimal
+    credit_cards_open: Decimal
+    accounts_count: int
+
+
 class Comparison(BaseModel):
     """The current window against the same window of the previous month.
 
@@ -54,6 +62,7 @@ class Dashboard(BaseModel):
 
     month: str
     period: PeriodOut
+    balances: Balances
     totals: Totals
     result: Decimal
     comparison: Comparison

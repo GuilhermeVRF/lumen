@@ -4,8 +4,9 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Category, Direction, Transaction
+from app.models import Account, AccountType, Category, Direction, PluggyItem, Transaction
 from app.schemas.dashboard import (
+    Balances,
     CategorySpending,
     Comparison,
     DailyPoint,
@@ -31,11 +32,29 @@ def build_dashboard(session: Session, user_id: int, month_start: date, today: da
     return Dashboard(
         month=month_start.strftime("%Y-%m"),
         period=PeriodOut(start=period.start, end=period.end),
+        balances=_balances(session, user_id),
         totals=totals,
         result=totals.income - totals.expense,
         comparison=_comparison(session, user_id, period, today),
         spending_by_category=_spending_by_category(session, user_id, period),
         daily=_daily(session, user_id, _elapsed(period, today)),
+    )
+
+
+def _balances(session: Session, user_id: int) -> Balances:
+    rows = session.execute(
+        select(Account.type, func.coalesce(func.sum(Account.balance), ZERO), func.count())
+        .join(PluggyItem, PluggyItem.id == Account.item_id)
+        .where(Account.user_id == user_id, PluggyItem.status != "DELETED")
+        .group_by(Account.type)
+    ).all()
+    by_type = {account_type: (total, count) for account_type, total, count in rows}
+    bank_total, bank_count = by_type.get(AccountType.BANK, (ZERO, 0))
+    card_total, card_count = by_type.get(AccountType.CREDIT, (ZERO, 0))
+    return Balances(
+        accounts=bank_total,
+        credit_cards_open=card_total,
+        accounts_count=bank_count + card_count,
     )
 
 

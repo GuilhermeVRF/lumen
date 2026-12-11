@@ -14,7 +14,9 @@ TEST_DATABASE_URL = os.environ.get(
 )
 os.environ["LUMEN_DATABASE_URL"] = TEST_DATABASE_URL
 
+import httpx  # noqa: E402
 import pytest  # noqa: E402
+import respx  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -27,8 +29,11 @@ from app.csrf import CSRF_HEADER, CSRF_HEADER_VALUE  # noqa: E402
 from app.db import get_engine, get_session, get_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.models import User  # noqa: E402
+from app.pluggy.client import PluggyClient  # noqa: E402
+from app.routers.pluggy import pluggy_client  # noqa: E402
 from app.services.login_throttle import login_throttle  # noqa: E402
 from app.services.users import create_user  # noqa: E402
+from tests.fake_pluggy import BASE_URL, FakePluggy  # noqa: E402
 
 TEST_PASSWORD = "correct horse battery"
 API_ROOT = Path(__file__).resolve().parents[1]
@@ -68,12 +73,50 @@ def session(connection: Connection) -> Iterator[Session]:
         yield session
 
 
+@pytest.fixture(autouse=True)
+def pluggy_settings() -> Iterator[None]:
+    """Pluggy settings every test starts from; tests may change them on ``get_settings()``."""
+    settings = get_settings()
+    original = settings.model_copy()
+    settings.pluggy_client_id = "client-id"
+    settings.pluggy_client_secret = "client-secret"
+    settings.pluggy_base_url = BASE_URL
+    settings.pluggy_webhook_header_secret = "header-secret"
+    settings.pluggy_webhook_signing_secret = ""
+    yield
+    for name in type(settings).model_fields:
+        setattr(settings, name, getattr(original, name))
+
+
 @pytest.fixture
-def client(session: Session) -> Iterator[TestClient]:
+def fake_pluggy() -> FakePluggy:
+    """The fake Pluggy API, seeded with one Nubank item (checking account + card)."""
+    fake = FakePluggy()
+    fake.seed_default()
+    return fake
+
+
+@pytest.fixture
+def pluggy(fake_pluggy: FakePluggy) -> PluggyClient:
+    """A real ``PluggyClient`` whose HTTP calls are answered by ``fake_pluggy``."""
+    router = respx.MockRouter(base_url=BASE_URL, assert_all_called=False)
+    fake_pluggy.install(router)
+    http = httpx.Client(base_url=BASE_URL, transport=httpx.MockTransport(router.handler))
+    return PluggyClient(
+        base_url=BASE_URL,
+        client_id="client-id",
+        client_secret="client-secret",
+        http=http,
+    )
+
+
+@pytest.fixture
+def client(session: Session, pluggy: PluggyClient) -> Iterator[TestClient]:
     """API client that sends the CSRF header like the real front end does."""
     login_throttle.clear()
     app = create_app()
     app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[pluggy_client] = lambda: pluggy
     with TestClient(app, headers={CSRF_HEADER: CSRF_HEADER_VALUE}) as test_client:
         yield test_client
 

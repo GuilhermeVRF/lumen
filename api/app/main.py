@@ -1,14 +1,14 @@
 from fastapi import FastAPI
 
 from app.csrf import csrf_middleware
-from app.routers import auth, categories, dashboard, health, transactions
+from app.routers import auth, categories, dashboard, health, pluggy, transactions, webhooks
 
 
 def create_app() -> FastAPI:
     """Build the FastAPI application with every router mounted."""
     app = FastAPI(title="Lumen API", docs_url="/api/docs", openapi_url="/api/openapi.json")
     app.middleware("http")(csrf_middleware)
-    for module in (health, auth, categories, transactions, dashboard):
+    for module in (health, auth, categories, transactions, dashboard, pluggy, webhooks):
         app.include_router(module.router)
     return app
 
