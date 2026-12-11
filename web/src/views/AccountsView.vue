@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 
 import {
+  type Account,
   type BankConnection,
   needsReconnect,
   useBankConnections,
@@ -30,7 +31,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import PageHeader from '@/layout/PageHeader.vue'
-import { formatDateTime } from '@/lib/format'
+import { formatCurrency, formatDateTime } from '@/lib/format'
 
 const { data: connections, isPending, isError, error } = useBankConnections()
 const sync = useSyncConnection()
@@ -46,8 +47,23 @@ const totals = computed(() => {
     accounts
       .filter((account) => account.type === type)
       .reduce((total, account) => total + Number(account.balance), 0)
-  return { bank: sum('BANK'), cards: sum('CREDIT') }
+  const available = accounts
+    .filter((account) => account.type === 'CREDIT' && account.available_credit_limit !== null)
+    .reduce((total, account) => total + Number(account.available_credit_limit), 0)
+  return { bank: sum('BANK'), cards: sum('CREDIT'), available }
 })
+
+/** Share of the card limit in use, for the usage bar (null when the bank omits the limit). */
+function cardUsage(account: Account): number | null {
+  if (account.type !== 'CREDIT' || !account.credit_limit || !Number(account.credit_limit))
+    return null
+  const limit = Number(account.credit_limit)
+  const used =
+    account.available_credit_limit !== null
+      ? limit - Number(account.available_credit_limit)
+      : Number(account.balance)
+  return Math.min(Math.max(used / limit, 0), 1)
+}
 
 function statusBadge(connection: BankConnection) {
   if (needsReconnect(connection))
@@ -105,6 +121,9 @@ function linkMeuPluggy(): void {
   <div v-if="connections?.length" class="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
     <KpiCard label="Saldo em contas"><MoneyAmount :amount="totals.bank" /></KpiCard>
     <KpiCard label="Faturas abertas"><MoneyAmount :amount="totals.cards" /></KpiCard>
+    <KpiCard v-if="totals.available" label="Limite disponível">
+      <MoneyAmount :amount="totals.available" />
+    </KpiCard>
   </div>
 
   <div v-if="isPending" class="flex flex-col gap-4">
@@ -198,7 +217,19 @@ function linkMeuPluggy(): void {
           </template>
         </span>
       </span>
-      <span class="flex flex-col items-end gap-0.5">
+      <span v-if="cardUsage(account) !== null" class="flex w-44 flex-col gap-1.5">
+        <span class="bg-muted h-1.5 overflow-hidden rounded-full">
+          <span
+            class="bg-primary block h-full rounded-full"
+            :style="{ width: `${cardUsage(account)! * 100}%` }"
+          />
+        </span>
+        <span class="text-subtle tabular text-xs">
+          {{ Math.round(cardUsage(account)! * 100) }}% do limite de
+          {{ formatCurrency(Number(account.credit_limit)) }}
+        </span>
+      </span>
+      <span class="flex w-36 flex-col items-end gap-0.5">
         <MoneyAmount :amount="Number(account.balance)" class="text-base font-semibold" />
         <span class="text-subtle text-xs">
           {{ account.type === 'CREDIT' ? 'fatura aberta' : 'saldo' }}
