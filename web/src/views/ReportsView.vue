@@ -142,7 +142,7 @@ const deltaLabel = computed(() => {
     </section>
 
     <section v-if="byCategory?.rows.length" class="bg-card overflow-x-auto rounded-lg border">
-      <div class="min-w-[640px]">
+      <div class="min-w-[720px]">
         <h2 class="px-6 pt-5 pb-3 text-base font-semibold">Categorias mês a mês</h2>
         <div
           class="text-subtle grid grid-cols-[minmax(0,1fr)_repeat(3,120px)_110px] gap-4 px-6 py-2.5 text-xs font-semibold"

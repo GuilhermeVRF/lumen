@@ -12,8 +12,6 @@ declare module 'vue-router' {
   }
 }
 
-const placeholder = () => import('@/views/PlaceholderView.vue')
-
 const appRoutes: RouteRecordRaw[] = [
   {
     path: '',
@@ -54,7 +52,7 @@ const appRoutes: RouteRecordRaw[] = [
   {
     path: 'configuracoes',
     name: 'settings',
-    component: placeholder,
+    component: () => import('@/views/SettingsView.vue'),
     meta: { title: 'Configurações' },
   },
 ]
