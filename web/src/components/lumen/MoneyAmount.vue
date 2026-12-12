@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type HTMLAttributes } from 'vue'
 
 import { type Direction, formatCurrency, formatSignedCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -11,7 +11,7 @@ const props = withDefaults(
     direction?: Direction
     /** Transfers and other amounts kept out of totals are shown muted. */
     muted?: boolean
-    class?: string
+    class?: HTMLAttributes['class']
   }>(),
   { direction: undefined, muted: false, class: undefined },
 )
