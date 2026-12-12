@@ -115,3 +115,38 @@ def test_should_reject_state_change_without_csrf_header(logged_client: TestClien
     )
 
     assert response.status_code == 403
+
+
+def test_should_update_profile_name(logged_client: TestClient) -> None:
+    response = logged_client.patch("/api/auth/me", json={"name": "  Gui  "})
+
+    assert response.json()["name"] == "Gui"
+
+
+def test_should_change_password_after_checking_current_one(
+    logged_client: TestClient,
+    user: User,
+) -> None:
+    wrong = logged_client.post(
+        "/api/auth/me/password",
+        json={"current_password": "nope", "new_password": "another long password"},
+    )
+    short = logged_client.post(
+        "/api/auth/me/password",
+        json={"current_password": TEST_PASSWORD, "new_password": "short"},
+    )
+    changed = logged_client.post(
+        "/api/auth/me/password",
+        json={"current_password": TEST_PASSWORD, "new_password": "another long password"},
+    )
+    old_login = logged_client.post(
+        "/api/auth/login",
+        json={"email": user.email, "password": TEST_PASSWORD},
+    )
+    new_login = logged_client.post(
+        "/api/auth/login",
+        json={"email": user.email, "password": "another long password"},
+    )
+
+    assert (wrong.status_code, short.status_code, changed.status_code) == (400, 422, 204)
+    assert (old_login.status_code, new_login.status_code) == (401, 200)

@@ -6,9 +6,10 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.deps import CurrentUser, DbSession
 from app.models import User
-from app.schemas.auth import LoginRequest, UserOut
+from app.schemas.auth import LoginRequest, PasswordChange, ProfileUpdate, UserOut
 from app.security import create_session_token, hash_password, verify_password
 from app.services.login_throttle import login_throttle
+from app.services.users import MIN_PASSWORD_LENGTH
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -55,6 +56,34 @@ def logout(response: Response) -> None:
 def me(user: CurrentUser) -> User:
     """Return the logged-in user."""
     return user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_profile(payload: ProfileUpdate, user: CurrentUser, session: DbSession) -> User:
+    """Change the user's display name."""
+    user.name = payload.name
+    session.commit()
+    return user
+
+
+@router.post("/me/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(payload: PasswordChange, user: CurrentUser, session: DbSession) -> None:
+    """Change the password after re-checking the current one (throttled like the login)."""
+    if login_throttle.is_blocked(user.email):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Muitas tentativas. Tente de novo em alguns minutos.",
+        )
+    if not verify_password(payload.current_password, user.password_hash):
+        login_throttle.record_failure(user.email)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta.")
+    if len(payload.new_password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"A nova senha precisa ter pelo menos {MIN_PASSWORD_LENGTH} caracteres.",
+        )
+    user.password_hash = hash_password(payload.new_password)
+    session.commit()
 
 
 def _set_session_cookie(response: Response, user_id: int, *, remember: bool) -> None:

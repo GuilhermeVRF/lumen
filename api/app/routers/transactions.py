@@ -4,6 +4,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import Select, and_, func, or_, select
 
 from app.deps import CurrentUser, DbSession
@@ -25,6 +26,7 @@ from app.schemas.transaction import (
     TransferFilter,
 )
 from app.services.categorization import Categorizer
+from app.services.export import transactions_csv
 from app.services.periods import month_period, parse_month
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
@@ -109,6 +111,23 @@ def summarize_transactions(
         income=income_total,
         expense=expense_total,
         outside_totals=outside_count,
+    )
+
+
+@router.get("/export.csv")
+def export_transactions(
+    user: CurrentUser, session: DbSession, filters: Filters
+) -> StreamingResponse:
+    """Download the filtered transactions as a spreadsheet-friendly CSV."""
+    query = _filtered(select(Transaction), user.id, filters).order_by(
+        Transaction.date.desc(),
+        Transaction.id.desc(),
+    )
+    suffix = filters.month or "todas"
+    return StreamingResponse(
+        transactions_csv(session.scalars(query)),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="lumen-transacoes-{suffix}.csv"'},
     )
 
 

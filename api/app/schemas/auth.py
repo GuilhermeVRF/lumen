@@ -26,3 +26,16 @@ class UserOut(BaseModel):
     id: int
     email: str
     name: str
+
+
+class ProfileUpdate(BaseModel):
+    """Editable profile fields."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class PasswordChange(BaseModel):
+    """Current password (re-checked) and the new one."""
+
+    current_password: str
+    new_password: str
