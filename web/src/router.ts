@@ -36,7 +36,7 @@ const appRoutes: RouteRecordRaw[] = [
   {
     path: 'planejamento',
     name: 'planning',
-    component: placeholder,
+    component: () => import('@/views/PlanningView.vue'),
     meta: { title: 'Planejamento' },
   },
   {
