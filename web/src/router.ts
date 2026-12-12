@@ -42,7 +42,7 @@ const appRoutes: RouteRecordRaw[] = [
   {
     path: 'categorias',
     name: 'categories',
-    component: placeholder,
+    component: () => import('@/views/CategoriesView.vue'),
     meta: { title: 'Categorias e regras' },
   },
   { path: 'relatorios', name: 'reports', component: placeholder, meta: { title: 'Relatórios' } },
