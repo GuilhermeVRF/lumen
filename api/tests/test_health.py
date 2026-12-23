@@ -5,6 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_session
 from app.main import create_app
 
@@ -37,3 +38,14 @@ def test_should_report_degraded_when_database_is_unreachable() -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "degraded", "database": "unavailable"}
+
+
+def test_should_hide_api_docs_in_production() -> None:
+    settings = get_settings()
+    settings.environment = "production"
+    settings.secret_key = "a-real-secret"
+
+    client = TestClient(create_app())
+
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 404
