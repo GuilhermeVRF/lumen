@@ -29,6 +29,15 @@ class PluggyCategoryData(_PluggyModel):
     parent_id: str | None = None
 
 
+class PluggyWebhookData(_PluggyModel):
+    """A webhook registered on the Pluggy application."""
+
+    id: str
+    event: str
+    url: str
+    disabled_at: datetime.datetime | None = None
+
+
 class PluggyItemError(_PluggyModel):
     """Why the last execution of an item failed."""
 

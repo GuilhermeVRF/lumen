@@ -15,6 +15,7 @@ from app.pluggy.schemas import (
     PluggyCategoryData,
     PluggyItemData,
     PluggyTransactionData,
+    PluggyWebhookData,
 )
 
 logger = logging.getLogger(__name__)
@@ -101,6 +102,26 @@ class PluggyClient:
             total_pages = int(payload.get("totalPages", 1))
             page += 1
         return categories
+
+    def list_webhooks(self) -> list[PluggyWebhookData]:
+        """Webhooks registered on the application."""
+        payload = self._request("GET", "/webhooks").json()
+        return [PluggyWebhookData.model_validate(entry) for entry in payload["results"]]
+
+    def create_webhook(self, *, event: str, url: str, headers: dict[str, str]) -> PluggyWebhookData:
+        """Subscribe ``url`` to ``event`` (``all`` for every event); ``headers`` go on each call."""
+        body = {"event": event, "url": url, "headers": headers}
+        return PluggyWebhookData.model_validate(
+            self._request("POST", "/webhooks", json=body).json()
+        )
+
+    def update_webhook(
+        self, webhook_id: str, *, url: str, headers: dict[str, str]
+    ) -> PluggyWebhookData:
+        """Point an existing webhook at ``url`` with ``headers`` (re-enables a disabled one)."""
+        body = {"url": url, "headers": headers}
+        response = self._request("PATCH", f"/webhooks/{webhook_id}", json=body)
+        return PluggyWebhookData.model_validate(response.json())
 
     def iter_transactions(
         self,

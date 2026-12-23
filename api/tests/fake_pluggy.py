@@ -150,6 +150,7 @@ class FakePluggy:
     fail_status: int | None = None
     categories: list[dict[str, Any]] = field(default_factory=lambda: list(CATEGORY_TREE))
     category_calls: int = 0
+    webhooks: list[dict[str, Any]] = field(default_factory=list)
 
     def seed_default(self) -> None:
         """One Nubank item with a checking account and a credit card."""
@@ -193,6 +194,11 @@ class FakePluggy:
         router.route(method="GET", path="/accounts").mock(side_effect=self._accounts)
         router.route(method="GET", path="/v2/transactions").mock(side_effect=self._transactions)
         router.route(method="GET", path="/categories").mock(side_effect=self._categories)
+        router.route(method="GET", path="/webhooks").mock(side_effect=self._list_webhooks)
+        router.route(method="POST", path="/webhooks").mock(side_effect=self._create_webhook)
+        router.route(method="PATCH", path__regex=r"^/webhooks/(?P<webhook_id>[^/]+)$").mock(
+            side_effect=self._update_webhook
+        )
 
     def _auth(self, request: httpx.Request) -> httpx.Response:
         self.auth_calls += 1
@@ -234,6 +240,22 @@ class FakePluggy:
             "results": results,
         }
         return httpx.Response(200, json=payload)
+
+    def _list_webhooks(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": self.webhooks})
+
+    def _create_webhook(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        webhook = {"id": f"wh-{len(self.webhooks) + 1}", "disabledAt": None, **body}
+        self.webhooks.append(webhook)
+        return httpx.Response(200, json=webhook)
+
+    def _update_webhook(self, request: httpx.Request, webhook_id: str) -> httpx.Response:
+        webhook = next((entry for entry in self.webhooks if entry["id"] == webhook_id), None)
+        if webhook is None:
+            return httpx.Response(404, json={"message": "Webhook not found"})
+        webhook.update(json.loads(request.content), disabledAt=None)
+        return httpx.Response(200, json=webhook)
 
     def _transactions(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
