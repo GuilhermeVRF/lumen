@@ -24,7 +24,7 @@ export default defineRailway(() => {
     deploy: {
       preDeployCommand: ["alembic upgrade head"],
       startCommand:
-        "uvicorn app.main:app --host :: --port 8000 --proxy-headers --forwarded-allow-ips=*",
+        "uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*",
       healthcheckPath: "/api/health",
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 5,
