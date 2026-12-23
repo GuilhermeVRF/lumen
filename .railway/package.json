@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Railway infrastructure as code (railway.ts).",
+  "devDependencies": {
+    "railway": "^3.26.0"
+  }
+}

@@ -29,7 +29,7 @@ planejado com o que de fato aconteceu.
 | API (`api/`) | Python 3.13, FastAPI, SQLAlchemy 2, Alembic, APScheduler (worker) |
 | Front (`web/`) | Vue 3, TypeScript, Vite, Tailwind, shadcn-vue, TanStack Query |
 | Banco | PostgreSQL 16 |
-| Produção | Railway: Caddy servindo o front e repassando `/api` pela rede privada |
+| Produção | Railway (`.railway/railway.ts`): Caddy serve o front e repassa `/api` pela rede privada |
 
 O login usa cookie `httpOnly` com `SameSite=Strict` e proteção CSRF por header. Os webhooks da
 Pluggy entram numa fila no Postgres, e o worker processa a fila e faz o resync diário.
@@ -54,30 +54,36 @@ make check
 
 ## Deploy no Railway
 
-O projeto no Railway tem quatro serviços, todos ligados a este repositório na branch `main`. Cada
-push faz o deploy só dos serviços cujos arquivos mudaram (`watchPatterns`).
+A infraestrutura fica descrita em [`.railway/railway.ts`](.railway/railway.ts): quatro serviços,
+com os três de código ligados a este repositório na branch `main`. Cada push faz o deploy só dos
+serviços cujos arquivos mudaram (`watchPatterns`).
 
-| Serviço | Root directory | Config file | O que faz |
-|---|---|---|---|
-| `Postgres` | — | — | Banco gerenciado, com point-in-time recovery |
-| `api` | `/api` | `/api/railway.json` | Roda as migrations no pre-deploy e sobe o uvicorn na porta 8000 |
-| `worker` | `/api` | `/api/railway.worker.json` | Fila de webhooks e resync diário |
-| `web` | `/web` | `/web/railway.json` | Caddy com o build do front e o domínio público |
+| Serviço | Diretório | O que faz |
+|---|---|---|
+| `Postgres` | — | Banco gerenciado |
+| `api` | `api/` | Roda as migrations no pre-deploy e sobe o uvicorn na porta 8000 |
+| `worker` | `api/` | Fila de webhooks e resync diário |
+| `web` | `web/` | Caddy com o build do front e o domínio público |
 
 O nome do serviço `api` importa: o Caddy chega nele por `api.railway.internal:8000`
 (dá pra trocar com `LUMEN_API_UPSTREAM` no `web`).
 
+Mudou algo na infraestrutura? Edite o `railway.ts` e rode `railway config plan` pra revisar e
+`railway config apply` pra aplicar.
+
 ### Variáveis
 
-`api` e `worker`:
+As variáveis não ficam no `railway.ts`, porque o repositório é público. Os valores ficam no
+Railway e são definidos na `api`. O `worker` só referencia os da `api` (`${{api.LUMEN_SECRET_KEY}}`
+etc.), então basta preencher uma vez. A `api` também precisa de `PORT=8000` pro healthcheck.
 
 | Variável | Valor |
 |---|---|
 | `LUMEN_ENVIRONMENT` | `production` |
 | `LUMEN_DATABASE_URL` | `postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}` |
-| `LUMEN_SECRET_KEY` | valor aleatório longo (no worker, `${{api.LUMEN_SECRET_KEY}}`) |
+| `LUMEN_SECRET_KEY` | valor aleatório longo |
 | `LUMEN_PLUGGY_CLIENT_ID` / `LUMEN_PLUGGY_CLIENT_SECRET` | dashboard.pluggy.ai → Applications |
-| `LUMEN_PLUGGY_WEBHOOK_HEADER_SECRET` | valor aleatório (no worker, referência ao da api) |
+| `LUMEN_PLUGGY_WEBHOOK_HEADER_SECRET` | valor aleatório |
 | `LUMEN_PLUGGY_WEBHOOK_SIGNING_SECRET` | opcional, `whsec_…` do Dashboard → Webhooks |
 
 Valores aleatórios: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
@@ -107,4 +113,5 @@ Dashboard da Pluggy e colar o ID da conexão (itemId) na tela **Contas** do Lume
 api/     FastAPI: app/ (routers, services, models, pluggy/), alembic/, tests/
 web/     Vue: src/ (views, components, api, stores), Caddyfile e Dockerfile de produção
 infra/   docker-compose de desenvolvimento
+.railway/ infraestrutura do Railway como código
 ```
