@@ -17,7 +17,7 @@ planejado com o que de fato aconteceu.
   webhook e resync diário.
 - **Categorização automática**: mapeamento das categorias da Pluggy, regras próprias e detecção de
   transferências entre contas (que ficam fora dos totais).
-- **Planejamento**: receitas e despesas recorrentes, orçamento por categoria e conciliação do
+- **Planejamento**: receitas e despesas recorrentes, orçamento por categoria e conciliação automática do
   planejado com a transação real.
 - **Relatórios**: evolução de receitas e despesas e comparativo entre meses, com exportação CSV.
 - **Configurações**: perfil, senha e tema claro/escuro.

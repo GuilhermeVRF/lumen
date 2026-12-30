@@ -266,7 +266,8 @@ function budgetNote(spent: number, limit: number, planned: number): string {
         </section>
         <p class="text-subtle text-[13px]">
           O Lumen sugere o pagamento quando chega uma transação com valor até 5% diferente, até 5
-          dias da data e mesma categoria.
+          dias da data e mesma categoria. Quando só uma transação combina com a conta, ele marca
+          como paga sozinho.
         </p>
       </template>
     </TabsContent>

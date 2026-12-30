@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -16,7 +17,12 @@ from app.models import (
 )
 from app.services.dashboard import build_dashboard
 from app.services.periods import month_period
-from app.services.planning import OccurrenceStatus, budgets_for, occurrences_in
+from app.services.planning import (
+    OccurrenceStatus,
+    auto_reconcile,
+    budgets_for,
+    occurrences_in,
+)
 from tests.conftest import login_as
 from tests.factories import add_transaction, category_named
 
@@ -146,6 +152,75 @@ def test_should_not_suggest_a_transaction_already_linked(session: Session, user:
     items = occurrences_in(session, user.id, month_period(DECEMBER), TODAY)
 
     assert items[0].suggestions == []
+
+
+def _paid_by(session: Session, user: User) -> dict[tuple[str, date], int | None]:
+    payments = session.scalars(select(PlannedPayment).where(PlannedPayment.user_id == user.id))
+    names = {entry.id: entry.name for entry in session.scalars(select(PlannedEntry))}
+    return {
+        (names[payment.planned_entry_id], payment.occurrence_date): payment.transaction_id
+        for payment in payments
+    }
+
+
+def test_should_auto_reconcile_an_unambiguous_payment(session: Session, user: User) -> None:
+    _entry(session, user, "Claude", "110", day=10, category="Assinaturas")
+    charge = add_transaction(
+        session,
+        user,
+        on=date(2026, 12, 8),
+        amount="110",
+        category=category_named(session, user, "Assinaturas"),
+    )
+
+    auto_reconcile(session, user.id, TODAY)
+
+    assert _paid_by(session, user) == {("Claude", date(2026, 12, 10)): charge.id}
+
+
+def test_should_auto_reconcile_each_week_with_its_closest_payment(
+    session: Session, user: User
+) -> None:
+    _entry(session, user, "Terapia", "170", day=4, frequency=Frequency.WEEKLY)
+    first = add_transaction(session, user, on=date(2026, 12, 2), amount="170")
+    second = add_transaction(session, user, on=date(2026, 12, 9), amount="170")
+
+    auto_reconcile(session, user.id, TODAY)
+
+    paid = _paid_by(session, user)
+    assert paid[("Terapia", date(2026, 12, 4))] == first.id
+    assert paid[("Terapia", date(2026, 12, 11))] == second.id
+
+
+def test_should_leave_a_tie_for_the_user(session: Session, user: User) -> None:
+    _entry(session, user, "Academia", "99.90", day=8)
+    _entry(session, user, "Streaming", "99.90", day=8)
+    add_transaction(session, user, on=date(2026, 12, 8), amount="99.90")
+
+    auto_reconcile(session, user.id, TODAY)
+
+    assert _paid_by(session, user) == {}
+
+
+def test_should_not_auto_reconcile_with_a_future_transaction(session: Session, user: User) -> None:
+    _entry(session, user, "Parcela", "83.99", day=12)
+    add_transaction(session, user, on=date(2026, 12, 12), amount="83.99")
+
+    auto_reconcile(session, user.id, TODAY)
+
+    assert _paid_by(session, user) == {}
+
+
+def test_should_keep_occurrences_already_paid_by_hand(session: Session, user: User) -> None:
+    rent = _entry(session, user, "Aluguel", "2200", day=5)
+    session.add(
+        PlannedPayment(user_id=user.id, planned_entry_id=rent.id, occurrence_date=date(2026, 12, 5))
+    )
+    add_transaction(session, user, on=date(2026, 12, 5), amount="2200")
+
+    auto_reconcile(session, user.id, TODAY)
+
+    assert _paid_by(session, user)[("Aluguel", date(2026, 12, 5))] is None
 
 
 def test_should_report_budget_spent_and_still_planned(session: Session, user: User) -> None:
