@@ -1,40 +1,31 @@
 <script setup lang="ts">
-import { Plus, Search } from '@lucide/vue'
+import { Plus } from '@lucide/vue'
 import { refDebounced } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { useCategories } from '@/api/categories'
 import { useBankConnections } from '@/api/pluggy'
-import {
-  type Transaction,
-  type TransactionFilters,
-  useTransactions,
-  useTransactionSummary,
-} from '@/api/transactions'
+import { type Transaction, useTransactions, useTransactionSummary } from '@/api/transactions'
 import CategoryLabel from '@/components/lumen/CategoryLabel.vue'
 import EmptyState from '@/components/lumen/EmptyState.vue'
-import FilterChips from '@/components/lumen/FilterChips.vue'
 import MoneyAmount from '@/components/lumen/MoneyAmount.vue'
 import MonthSwitcher from '@/components/lumen/MonthSwitcher.vue'
 import ManualTransactionDialog from '@/components/transactions/ManualTransactionDialog.vue'
 import TransactionDetailSheet from '@/components/transactions/TransactionDetailSheet.vue'
+import TransactionFilters from '@/components/transactions/TransactionFilters.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMonth } from '@/composables/useMonth'
 import PageHeader from '@/layout/PageHeader.vue'
 import { formatCurrency, formatDateTime, formatShortDate } from '@/lib/format'
-
-type Kind = 'all' | 'in' | 'out' | 'outside' | 'uncategorized'
+import {
+  type FilterState,
+  filtersFromQuery,
+  queryWithFilters,
+  toApiFilters,
+} from '@/lib/transactionFilters'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,33 +35,14 @@ const { data: connections } = useBankConnections()
 
 const search = ref('')
 const debouncedSearch = refDebounced(search, 300)
-const kind = ref<Kind>('all')
-const accountId = ref('all')
-const categoryId = ref('all')
 const manualOpen = ref(false)
 
-const kindOptions: { value: Kind; label: string }[] = [
-  { value: 'all', label: 'Todas' },
-  { value: 'in', label: 'Entradas' },
-  { value: 'out', label: 'Saídas' },
-  { value: 'outside', label: 'Fora dos totais' },
-  { value: 'uncategorized', label: 'Sem categoria' },
-]
-
-const filters = computed<TransactionFilters>(() => ({
-  month: month.value,
-  q: debouncedSearch.value.trim() || undefined,
-  direction: kind.value === 'in' || kind.value === 'out' ? kind.value : undefined,
-  transfers:
-    kind.value === 'outside'
-      ? 'only'
-      : kind.value === 'in' || kind.value === 'out'
-        ? 'exclude'
-        : 'include',
-  uncategorized: kind.value === 'uncategorized' || undefined,
-  account_id: accountId.value === 'all' ? undefined : Number(accountId.value),
-  category_id: categoryId.value === 'all' ? undefined : Number(categoryId.value),
-}))
+// Kept in the URL so a reload, or a link from another screen, opens the same list.
+const filterState = computed<FilterState>({
+  get: () => filtersFromQuery(route.query),
+  set: (state) => void router.replace({ query: queryWithFilters(route.query, state) }),
+})
+const filters = computed(() => toApiFilters(filterState.value, month.value, debouncedSearch.value))
 
 const list = useTransactions(filters)
 const { data: summary } = useTransactionSummary(filters)
@@ -115,37 +87,12 @@ function originLabel(transaction: Transaction): string {
     </template>
   </PageHeader>
 
-  <div class="flex flex-wrap items-center gap-3">
-    <label class="relative max-w-sm min-w-60 flex-1">
-      <span class="sr-only">Buscar</span>
-      <Search class="text-subtle absolute top-3 left-3 size-4" aria-hidden="true" />
-      <Input
-        v-model="search"
-        type="search"
-        placeholder="Buscar descrição ou estabelecimento"
-        class="pl-9"
-      />
-    </label>
-    <FilterChips v-model="kind" :options="kindOptions" label="Tipo de transação" />
-    <Select v-if="accounts.length" v-model="accountId">
-      <SelectTrigger class="w-44" aria-label="Conta"><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">Todas as contas</SelectItem>
-        <SelectItem v-for="account in accounts" :key="account.id" :value="String(account.id)">
-          {{ account.name }}
-        </SelectItem>
-      </SelectContent>
-    </Select>
-    <Select v-model="categoryId">
-      <SelectTrigger class="w-44" aria-label="Categoria"><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">Todas as categorias</SelectItem>
-        <SelectItem v-for="category in categories" :key="category.id" :value="String(category.id)">
-          {{ category.name }}
-        </SelectItem>
-      </SelectContent>
-    </Select>
-  </div>
+  <TransactionFilters
+    v-model="filterState"
+    v-model:search="search"
+    :accounts="accounts"
+    :categories="categories ?? []"
+  />
 
   <p
     v-if="summary"
