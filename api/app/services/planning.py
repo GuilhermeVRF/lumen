@@ -15,7 +15,7 @@ from app.models import (
     PlannedPayment,
     Transaction,
 )
-from app.services.periods import Period, month_period
+from app.services.periods import Period, month_period, previous_month
 from app.services.recurrence import Occurrence, Schedule, occurrences_between
 
 # A transaction suggested as the payment of an occurrence must be this close to it.
@@ -136,6 +136,67 @@ def budgets_for(
     )
 
 
+def auto_reconcile(session: Session, user_id: int, today: datetime.date) -> list[PlannedPayment]:
+    """Mark occurrences paid by their transaction when the match is unambiguous.
+
+    Looks at open occurrences from the start of last month up to a few days ahead (a bill
+    is often paid early) and at transactions that already happened. An occurrence and a
+    transaction are linked only when each is the other's single closest match, so a tie or
+    a transaction that fits two occurrences better than one is left for the user. Adds the
+    payments to the session without committing.
+    """
+    period = Period(
+        previous_month(today.replace(day=1)),
+        today + datetime.timedelta(days=DAYS_TOLERANCE),
+    )
+    open_items = [
+        item for item in occurrences_in(session, user_id, period, today) if item.payment is None
+    ]
+    candidates = [
+        transaction
+        for transaction in _candidate_transactions(session, user_id, period)
+        if transaction.date <= today
+    ]
+
+    best_transaction: dict[int, Transaction] = {}
+    contenders: dict[int, list[tuple[tuple[Decimal, int], int]]] = {}
+    for index, item in enumerate(open_items):
+        due = item.occurrence.date
+        ranked = [
+            (_distance(item.entry, due, transaction), transaction)
+            for transaction in _matches(item.entry, due, candidates)
+        ]
+        closest = _single_closest(ranked)
+        if closest is not None:
+            best_transaction[index] = closest
+        for distance, transaction in ranked:
+            contenders.setdefault(transaction.id, []).append((distance, index))
+
+    payments: list[PlannedPayment] = []
+    for index, transaction in best_transaction.items():
+        if _single_closest(contenders[transaction.id]) != index:
+            continue
+        item = open_items[index]
+        payment = PlannedPayment(
+            user_id=user_id,
+            planned_entry_id=item.entry.id,
+            occurrence_date=item.occurrence.date,
+            transaction_id=transaction.id,
+        )
+        session.add(payment)
+        payments.append(payment)
+    session.flush()
+    return payments
+
+
+def _single_closest[T](ranked: list[tuple[tuple[Decimal, int], T]]) -> T | None:
+    """The item with the smallest distance, or None when there is none or it is a tie."""
+    ordered = sorted(ranked, key=lambda pair: pair[0])
+    if not ordered or (len(ordered) > 1 and ordered[0][0] == ordered[1][0]):
+        return None
+    return ordered[0][1]
+
+
 def _candidate_transactions(session: Session, user_id: int, period: Period) -> list[Transaction]:
     """Unlinked, counted transactions near the period that could pay an occurrence."""
     margin = datetime.timedelta(days=DAYS_TOLERANCE)
@@ -183,7 +244,17 @@ def _suggestions(
     candidates: list[Transaction],
     claimed: set[int],
 ) -> list[Transaction]:
-    """Transactions that probably pay ``entry`` on ``due``, closest first.
+    """Transactions that probably pay ``entry`` on ``due``, closest first."""
+    unclaimed = [transaction for transaction in candidates if transaction.id not in claimed]
+    return _matches(entry, due, unclaimed)[:MAX_SUGGESTIONS]
+
+
+def _matches(
+    entry: PlannedEntry,
+    due: datetime.date,
+    candidates: list[Transaction],
+) -> list[Transaction]:
+    """Every transaction that could pay ``entry`` on ``due``, closest first.
 
     Same direction, amount within 5%, date within 5 days, and the same category when
     both have one (an uncategorized transaction can still match).
@@ -192,8 +263,7 @@ def _suggestions(
     matches = [
         transaction
         for transaction in candidates
-        if transaction.id not in claimed
-        and transaction.direction == entry.direction
+        if transaction.direction == entry.direction
         and abs(transaction.amount - entry.amount) <= tolerance
         and abs((transaction.date - due).days) <= DAYS_TOLERANCE
         and (
@@ -202,5 +272,14 @@ def _suggestions(
             or transaction.category_id == entry.category_id
         )
     ]
-    matches.sort(key=lambda item: (abs(item.amount - entry.amount), abs((item.date - due).days)))
-    return matches[:MAX_SUGGESTIONS]
+    matches.sort(key=lambda transaction: _distance(entry, due, transaction))
+    return matches
+
+
+def _distance(
+    entry: PlannedEntry,
+    due: datetime.date,
+    transaction: Transaction,
+) -> tuple[Decimal, int]:
+    """How far a transaction is from an occurrence: amount first, then days."""
+    return abs(transaction.amount - entry.amount), abs((transaction.date - due).days)
